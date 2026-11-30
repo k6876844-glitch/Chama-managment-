@@ -1,0 +1,9 @@
+# Netlify serves the static frontend. The API is hosted separately (Railway); see README.
+[build]
+  publish = "frontend"
+
+# Always fetch a fresh service worker so updates reach installed apps.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"

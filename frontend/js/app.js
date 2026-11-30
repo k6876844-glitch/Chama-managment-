@@ -3,11 +3,19 @@
 
 /* ---------- Login and sign-up ---------- */
 
-function renderAuth(mode) {
+// mode: 'login' | 'join' (an existing chama, with its join code) | 'create' (a new chama, as its chairperson)
+const AUTH_MODES = {
+  login: { tab: 'Log in', title: 'Welcome back', sub: 'Log in with the phone number you registered with.', submit: 'Log in' },
+  join: { tab: 'Join a chama', title: 'Join your chama', sub: 'Ask an official of your chama for its join code. You join as a member.', submit: 'Join chama' },
+  create: { tab: 'New chama', title: 'Start a new chama', sub: 'Set up your group in a minute. You become its chairperson and get a join code to share.', submit: 'Create chama' },
+};
+
+function renderAuth(mode = 'login') {
   state.user = null;
   clearCache();
   document.body.classList.add('logged-out');
-  const isLogin = mode === 'login';
+  document.title = 'Umoja Chama';
+  const m = AUTH_MODES[mode];
   const root = $('#auth');
   root.innerHTML = `
     <div class="auth">
@@ -15,11 +23,11 @@ function renderAuth(mode) {
         <a href="index.html" class="auth-brand"><img src="icon.svg" width="40" height="40" alt=""><span>Umoja Chama</span></a>
         <div class="auth-pitch">
           <h1>Your chama's money, <span>clear to every member.</span></h1>
-          <p>Contributions, loans, repayments, fines and meetings, recorded in one secure place.</p>
+          <p>Contributions, loans, repayments, fines and meetings, recorded in one secure place. Every chama has its own private books.</p>
           <ul class="auth-points">
             <li>${icon('coins')}<div><b>Every shilling recorded</b><span>See each contribution with its M-Pesa reference.</span></div></li>
             <li>${icon('landmark')}<div><b>Loans made simple</b><span>Apply, get approved and track your balance.</span></div></li>
-            <li>${icon('shield')}<div><b>Private and secure</b><span>Members see only their own records.</span></div></li>
+            <li>${icon('shield')}<div><b>Private and secure</b><span>Each chama sees only its own records, and members see only their own.</span></div></li>
           </ul>
         </div>
         <p class="auth-foot">Built for savings groups in Kenya</p>
@@ -28,18 +36,20 @@ function renderAuth(mode) {
         <form class="auth-card" id="authForm" novalidate>
           <a href="index.html" class="auth-brand auth-brand-sm"><img src="icon.svg" width="34" height="34" alt=""><span>Umoja Chama</span></a>
           <div class="auth-switch" data-mode="${mode}" role="tablist" aria-label="Log in or sign up">
-            <button type="button" role="tab" aria-selected="${isLogin}" data-mode="login">Log in</button>
-            <button type="button" role="tab" aria-selected="${!isLogin}" data-mode="signup">Sign up</button>
+            ${Object.entries(AUTH_MODES).map(([k, v]) => `<button type="button" role="tab" aria-selected="${k === mode}" data-mode="${k}">${v.tab}</button>`).join('')}
           </div>
           <div>
-            <h2>${isLogin ? 'Welcome back' : 'Create your account'}</h2>
-            <p class="muted">${isLogin ? 'Log in with the phone number you registered with.' : 'It takes less than a minute. You join as a member.'}</p>
+            <h2>${m.title}</h2>
+            <p class="muted">${m.sub}</p>
           </div>
           <div class="auth-error" id="authError" role="alert" hidden></div>
-          ${isLogin ? `
+          ${mode === 'login' ? `
             ${authField('phone', 'Phone number', { type: 'tel', autocomplete: 'username', placeholder: '0712 345 678' })}
             ${passwordField('password', 'Password', 'current-password')}` : `
-            ${authField('full_name', 'Full name', { autocomplete: 'name', maxlength: 120, placeholder: 'e.g. Jane Wanjiru' })}
+            ${mode === 'join'
+              ? authField('chama_code', 'Chama join code', { autocomplete: 'off', maxlength: 12, placeholder: 'e.g. K7P3QX', cls: 'code-input' })
+              : authField('chama_name', 'Chama name', { autocomplete: 'organization', maxlength: 120, placeholder: 'e.g. Umoja Women Group' })}
+            ${authField('full_name', 'Your full name', { autocomplete: 'name', maxlength: 120, placeholder: 'e.g. Jane Wanjiru' })}
             ${authField('phone', 'Phone number', { type: 'tel', autocomplete: 'tel', maxlength: 20, placeholder: '0712 345 678' })}
             <div class="auth-row">
               ${authField('email', 'Email', { type: 'email', autocomplete: 'email', maxlength: 120, optional: true })}
@@ -47,17 +57,15 @@ function renderAuth(mode) {
             </div>
             ${passwordField('password', 'Password', 'new-password', 'At least 6 characters')}
             ${passwordField('confirm', 'Confirm password', 'new-password')}`}
-          <button class="btn btn-primary btn-lg auth-submit" type="submit"><span>${isLogin ? 'Log in' : 'Create account'}</span></button>
-          <p class="muted small center">${isLogin
-            ? 'New to the chama? <button type="button" class="link-btn" data-mode="signup">Create an account</button>'
+          <button class="btn btn-primary btn-lg auth-submit" type="submit"><span>${m.submit}</span></button>
+          <p class="muted small center">${mode === 'login'
+            ? 'New here? <button type="button" class="link-btn" data-mode="join">Join a chama</button> or <button type="button" class="link-btn" data-mode="create">start one</button>'
             : 'Already a member? <button type="button" class="link-btn" data-mode="login">Log in</button>'}</p>
         </form>
       </section>
     </div>`;
 
-  $$('button[data-mode]', root).forEach(b => {
-    b.onclick = () => (b.dataset.mode === 'login' ? renderAuth('login') : renderAuth('signup'));
-  });
+  $$('button[data-mode]', root).forEach(b => { b.onclick = () => renderAuth(b.dataset.mode); });
   $$('.pw-toggle', root).forEach(b => {
     b.onclick = () => {
       const input = b.previousElementSibling;
@@ -70,15 +78,18 @@ function renderAuth(mode) {
   });
 
   const form = $('#authForm');
-  const rules = isLogin
-    ? { phone: { label: 'Phone number', required: true }, password: { label: 'Password', required: true } }
-    : {
-        full_name: { label: 'Full name', required: true, validate: v => v.length < 3 ? 'Enter your full name' : '' },
-        phone: { label: 'Phone number', required: true, phone: true },
-        email: { label: 'Email', type: 'email' },
-        password: { label: 'Password', required: true, minlength: 6 },
-        confirm: { label: 'Confirm password', required: true, match: 'password', matchMessage: 'The passwords do not match' },
-      };
+  const person = {
+    full_name: { label: 'Full name', required: true, validate: v => v.length < 3 ? 'Enter your full name' : '' },
+    phone: { label: 'Phone number', required: true, phone: true },
+    email: { label: 'Email', type: 'email' },
+    password: { label: 'Password', required: true, minlength: 6 },
+    confirm: { label: 'Confirm password', required: true, match: 'password', matchMessage: 'The passwords do not match' },
+  };
+  const rules = {
+    login: { phone: { label: 'Phone number', required: true }, password: { label: 'Password', required: true } },
+    join: { chama_code: { label: 'Join code', required: true, validate: v => v.replace(/\s/g, '').length < 4 ? 'Enter the join code your officials gave you' : '' }, ...person },
+    create: { chama_name: { label: 'Chama name', required: true, validate: v => v.trim().length < 3 ? 'Give the chama a name of at least 3 characters' : '' }, ...person },
+  }[mode];
   const check = (name, data) => {
     const msg = checkField({ name, ...rules[name] }, data[name], data);
     const wrap = $(`[data-field="${name}"]`, form);
@@ -88,6 +99,7 @@ function renderAuth(mode) {
   };
   form.oninput = e => {
     const n = e.target.name;
+    if (n === 'chama_code') e.target.value = e.target.value.toUpperCase();
     if (rules[n] && $(`[data-field="${n}"]`, form).classList.contains('invalid')) check(n, Object.fromEntries(new FormData(form)));
   };
 
@@ -98,29 +110,27 @@ function renderAuth(mode) {
     if (bad.length) return $(`[name="${bad[0]}"]`, form).focus();
     for (const k of Object.keys(data)) if (data[k] === '') delete data[k];
     if (data.phone) data.phone = data.phone.replace(/\s/g, '');
+    if (data.chama_code) data.chama_code = data.chama_code.replace(/\s/g, '');
 
     const btn = $('.auth-submit', form);
     btn.disabled = true;
     btn.classList.add('loading');
     $('#authError').hidden = true;
     try {
-      if (isLogin) {
+      if (mode === 'login') {
         const res = await api.post('/auth/login', data);
-        api.token = res.token;
-        startSession(res.user);
+        if (res.choose_chama) return renderChamaChooser(data, res.chamas);
+        finishAuth(res);
       } else {
         const { confirm, ...body } = data;
-        const res = await api.post('/auth/register', body);
-        api.token = res.token;
-        toast(`Welcome, ${res.user.full_name}! Your member number is ${res.user.member_no}.`);
-        startSession(res.user);
+        const res = await api.post(mode === 'join' ? '/auth/register' : '/auth/create-chama', body);
+        toast(mode === 'join'
+          ? `Welcome to ${res.user.chama.name}, ${res.user.full_name}! Your member number is ${res.user.member_no}.`
+          : `${res.user.chama.name} is ready. Share the join code ${res.user.chama.code} with your members.`);
+        finishAuth(res);
       }
     } catch (err) {
-      $('#authError').innerHTML = `${icon('alert')}<span>${esc(err.message)}</span>`;
-      $('#authError').hidden = false;
-      form.classList.remove('shake');
-      void form.offsetWidth; // restart the animation
-      form.classList.add('shake');
+      authError(form, err.message);
     } finally {
       btn.disabled = false;
       btn.classList.remove('loading');
@@ -129,9 +139,57 @@ function renderAuth(mode) {
   $('input', form).focus();
 }
 
-function authField(name, label, { type = 'text', autocomplete = '', maxlength, placeholder = '', optional } = {}) {
+function finishAuth(res) {
+  api.token = res.token;
+  startSession(res.user);
+}
+
+function authError(form, message) {
+  $('#authError').innerHTML = `${icon('alert')}<span>${esc(message)}</span>`;
+  $('#authError').hidden = false;
+  form.classList.remove('shake');
+  void form.offsetWidth; // restart the animation
+  form.classList.add('shake');
+}
+
+// Shown when the phone number and password belong to members of more than one chama.
+function renderChamaChooser(credentials, chamas) {
+  const form = $('#authForm');
+  form.onsubmit = e => e.preventDefault();
+  form.innerHTML = `
+    <a href="index.html" class="auth-brand auth-brand-sm"><img src="icon.svg" width="34" height="34" alt=""><span>Umoja Chama</span></a>
+    <div>
+      <h2>Which chama?</h2>
+      <p class="muted">You are a member of ${chamas.length} chamas. Choose the one to open. You can switch later by logging out.</p>
+    </div>
+    <div class="auth-error" id="authError" role="alert" hidden></div>
+    <div class="chama-choices">${chamas.map(c => `
+      <button type="button" class="chama-choice" data-id="${c.id}"${c.status !== 'active' ? ' disabled' : ''}>
+        <span class="chama-mark">${esc(initials(c.name))}</span>
+        <span><b>${esc(c.name)}</b><small>${esc(cap(c.role))}${c.status !== 'active' ? ' · account deactivated' : ''}</small></span>
+        ${icon('chevronRight')}
+      </button>`).join('')}</div>
+    <p class="muted small center"><button type="button" class="link-btn" id="chooserBack">Use a different account</button></p>`;
+  $('#chooserBack').onclick = () => renderAuth('login');
+  $$('.chama-choice', form).forEach(b => {
+    b.onclick = async () => {
+      $$('.chama-choice', form).forEach(x => { x.disabled = true; });
+      b.classList.add('loading');
+      try {
+        finishAuth(await api.post('/auth/login', { ...credentials, chama_id: Number(b.dataset.id) }));
+      } catch (err) {
+        authError(form, err.message);
+        $$('.chama-choice', form).forEach(x => { x.disabled = false; });
+        b.classList.remove('loading');
+      }
+    };
+  });
+  $('.chama-choice:not([disabled])', form)?.focus();
+}
+
+function authField(name, label, { type = 'text', autocomplete = '', maxlength, placeholder = '', optional, cls = '' } = {}) {
   return `<label class="field" data-field="${name}"><span class="field-label">${esc(label)}${optional ? ' <em>(optional)</em>' : ''}</span>
-    <input name="${name}" type="${type}" ${type === 'tel' ? 'inputmode="tel"' : ''} autocomplete="${autocomplete}" ${maxlength ? `maxlength="${maxlength}"` : ''} placeholder="${esc(placeholder)}">
+    <input name="${name}" type="${type}" ${type === 'tel' ? 'inputmode="tel"' : ''} autocomplete="${autocomplete}" ${maxlength ? `maxlength="${maxlength}"` : ''} placeholder="${esc(placeholder)}"${cls ? ` class="${cls}"` : ''}>
     <small class="field-error"></small></label>`;
 }
 
@@ -147,13 +205,25 @@ function startSession(user) {
   state.user = user;
   document.body.classList.remove('logged-out');
   $('#auth').innerHTML = '';
-  $('#userName').textContent = user.full_name;
-  $('#userRole').textContent = cap(user.role);
-  $('#profileAvatar').outerHTML = avatar(user.full_name).replace('class="avatar', 'id="profileAvatar" class="avatar');
+  showWhoIsLoggedIn();
   $('#searchInput').placeholder = isOfficial() ? 'Search members, loans, payments…' : 'Search my loans, payments, meetings…';
   buildNav();
   render();
   refreshBell();
+}
+
+// Name, role and chama of the logged-in member: in the top bar, the profile menu and the sidebar.
+// Called again whenever the profile or chama details change.
+function showWhoIsLoggedIn() {
+  const u = state.user;
+  const chamaName = u.chama?.name || 'My chama';
+  $('#userName').textContent = u.full_name;
+  $('#userRole').textContent = `${cap(u.role)} · ${chamaName}`;
+  $('#profileAvatar').outerHTML = avatar(u.full_name).replace('class="avatar', 'id="profileAvatar" class="avatar');
+  $('#sidebarChama').textContent = chamaName;
+  $('#sidebarChama').title = chamaName;
+  $('#whoami').innerHTML = `${avatar(u.full_name, 'lg')}<div><small class="muted">Logged in as</small><b>${esc(u.full_name)}</b>
+    <span class="role role-${esc(u.role)}">${esc(cap(u.role))}</span><small class="muted">${esc(chamaName)} · ${esc(u.member_no || '')} · ${esc(u.phone)}</small></div>`;
 }
 
 function logout() {
@@ -281,7 +351,7 @@ async function render() {
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   const v = VIEWS[name];
-  document.title = `${!isOfficial() && v.memberLabel ? v.memberLabel : v.label} · Umoja Chama`;
+  document.title = `${!isOfficial() && v.memberLabel ? v.memberLabel : v.label} · ${state.user.chama?.name || 'Umoja Chama'}`;
 
   const seq = ++renderSeq;
   const view = $('#view');

@@ -1,4 +1,4 @@
-const CACHE = 'umoja-chama-v4';
+const CACHE = 'umoja-chama-v5';
 const ASSETS = [
   './', 'index.html', 'app.html', 'css/style.css', 'css/app.css', 'icon.svg', 'manifest.webmanifest',
   'js/config.js', 'js/api.js', 'js/ui.js', 'js/charts.js', 'js/core.js', 'js/app.js',

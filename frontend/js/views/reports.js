@@ -11,7 +11,7 @@ const PERIODS = [
 ];
 
 function printHeader(title, sub) {
-  return el(`<div class="print-head"><img src="icon.svg" width="40" height="40" alt=""><div><b>Umoja Chama</b><h2>${esc(title)}</h2><p>${esc(sub)}</p></div><p class="print-meta">Generated ${esc(fmtDate(today()))}<br>by ${esc(state.user.full_name)} (${esc(cap(state.user.role))})</p></div>`);
+  return el(`<div class="print-head"><img src="icon.svg" width="40" height="40" alt=""><div><b>${esc(state.user.chama?.name || 'Umoja Chama')}</b><h2>${esc(title)}</h2><p>${esc(sub)}</p></div><p class="print-meta">Generated ${esc(fmtDate(today()))}<br>by ${esc(state.user.full_name)} (${esc(cap(state.user.role))})</p></div>`);
 }
 
 function printReport() {

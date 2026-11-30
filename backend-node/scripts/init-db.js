@@ -20,7 +20,7 @@ async function main() {
   await conn.query(`USE \`${name}\``);
   await conn.query(fs.readFileSync(path.join(__dirname, '../../database/schema.sql'), 'utf8'));
   await conn.end();
-  console.log(`Database "${name}" is ready. Next: npm run create-admin -- "Full Name" 0712345678 password`);
+  console.log(`Database "${name}" is ready. Next: open the app and choose "Create a chama", or run: npm run create-admin -- "Full Name" 0712345678 password "Chama name"`);
 }
 
 main().catch(err => {

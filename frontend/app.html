@@ -29,7 +29,7 @@
       <div class="sidebar-head">
         <a href="#dashboard" class="brand">
           <img src="icon.svg" alt="" width="34" height="34">
-          <span class="brand-text"><b>Umoja Chama</b><small>Savings &amp; loans</small></span>
+          <span class="brand-text"><b>Umoja Chama</b><small id="sidebarChama">Savings &amp; loans</small></span>
         </a>
         <button type="button" class="icon-btn sidebar-close" id="sidebarClose" aria-label="Close menu"></button>
       </div>
@@ -65,6 +65,7 @@
               <span class="chev" data-icon="chevronDown"></span>
             </button>
             <div class="popover profile-pop" id="profilePop" hidden>
+              <div class="whoami" id="whoami"></div>
               <a href="#settings" class="pop-item"><span data-icon="user"></span>My profile &amp; settings</a>
               <a href="#reports" class="pop-item"><span data-icon="fileText"></span>My statement</a>
               <button type="button" class="pop-item danger" id="logoutBtn2"><span data-icon="logout"></span>Log out</button>

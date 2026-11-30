@@ -1,9 +1,9 @@
 # Chama API contract
 
-Both backends (`backend-node` and `backend-laravel`) implement exactly this API, so the
-frontend works with either one. Change `API_BASE` in `frontend/js/config.js` to switch.
+This is the API of `backend-node`. It is **multi-chama**: one installation hosts many savings groups,
+and every request only reads and writes the logged-in member's own chama (taken from their login token).
 
-- Base URL: `http://localhost:3000/api` (Node) or `http://localhost:8000/api` (Laravel)
+- Base URL: `http://localhost:3000/api`
 - Send `Accept: application/json`, and `Content-Type: application/json` for request bodies
 - After login, send `Authorization: Bearer <token>` on every request
 - Dates are `YYYY-MM-DD`. Money is KES with two decimals
@@ -17,6 +17,20 @@ frontend works with either one. Change `API_BASE` in `frontend/js/config.js` to 
 | 409 | Not allowed in the record's current state (e.g. approving a loan that is not pending) |
 | 422 | Validation failed |
 
+## Chamas
+
+Each chama has a short **join code** (e.g. `K7P3QX`). Someone starts a chama with `/auth/create-chama` and
+becomes its chairperson; others join with `/auth/register` and the code. A phone number is unique within a
+chama, so one person can belong to several chamas. If their phone and password match more than one, login
+replies `{ choose_chama: true, chamas: [{ id, name, role, status }] }` with no token, and the app logs in
+again with the chosen `chama_id`.
+
+`user` (from login, sign-up and `/auth/me`) is the member plus `chama: { id, name, contribution_amount,
+loan_interest_rate, code? }`. `code` is included only for officials.
+
+A `member_id` sent in a body (contributions, fines, loans, attendance) must belong to the same chama, or the
+request fails with 422. Records of another chama are reported as 404.
+
 ## Roles
 
 `chairperson`, `treasurer` and `secretary` are **officials**. Everyone else is a `member`.
@@ -27,14 +41,18 @@ forces `member_id` to the logged-in member, whatever the request asks for.
 
 | Method | Path | Allowed | Notes |
 |---|---|---|---|
-| POST | `/auth/login` | anyone | `{ phone, password }` → `{ token, user }` |
-| POST | `/auth/register` | anyone | Sign up: `{ full_name, phone, password, email?, id_number? }` → `201 { token, user }`. Always creates an ordinary `member` |
-| GET | `/auth/me` | logged in | Current member |
+| POST | `/auth/login` | anyone | `{ phone, password, chama_id? }` → `{ token, user }`, or `{ choose_chama, chamas }` (see above) |
+| POST | `/auth/register` | anyone | Join a chama: `{ chama_code, full_name, phone, password, email?, id_number? }` → `201 { token, user }`. Always creates an ordinary `member` |
+| POST | `/auth/create-chama` | anyone | Start a chama: `{ chama_name, full_name, phone, password, email?, id_number? }` → `201 { token, user }`. The creator is its `chairperson` |
+| GET | `/auth/me` | logged in | Current member, with their `chama` |
 | POST | `/auth/logout` | logged in | |
+| GET | `/chama` | logged in | The member's chama, with `members` and `active_members` counts. `code` for officials only |
+| PUT | `/chama` | chairperson | `{ name?, contribution_amount?, loan_interest_rate? }` |
+| POST | `/chama/code` | chairperson | Issues a new join code. The old one stops working |
 | GET | `/members` | officials | |
 | GET | `/members/{id}` | officials, or self | |
 | POST | `/members` | chairperson, secretary | Only the chairperson may assign official roles |
-| PUT | `/members/{id}` | chairperson, secretary | `password` is optional |
+| PUT | `/members/{id}` | chairperson, secretary | `password` is optional. Nobody can change their own role |
 | DELETE | `/members/{id}` | chairperson | Deactivates (sets `status` = `inactive`). Never deletes |
 | GET | `/contributions` | logged in | Filters: `member_id`, `from`, `to` |
 | POST | `/contributions` | treasurer, chairperson | `{ member_id, amount, method, reference, contribution_date }` |

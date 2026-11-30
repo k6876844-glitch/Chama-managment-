@@ -25,6 +25,8 @@ async function renderSettings(view) {
     actions: [canSelfEdit && { label: 'Edit details', icon: 'edit', onClick: () => editOwnProfile(me) }],
   }));
 
+  view.append(await chamaCard());
+
   let theme = 'system';
   try { theme = localStorage.getItem('chama_theme') || 'system'; } catch {}
   const appearance = el(`<div class="settings-list">
@@ -53,6 +55,61 @@ async function renderSettings(view) {
   }));
 }
 
+// The chama this member is logged in to. Officials see the join code to share; the chairperson can edit
+// the chama's name, contribution amount and standard loan interest rate, and issue a new join code.
+async function chamaCard() {
+  const c = await api.get('/chama');
+  state.user.chama = { ...state.user.chama, ...c };
+  showWhoIsLoggedIn();
+  const chair = hasRole('chairperson');
+
+  const body = el(`<div class="settings-list">
+    <dl class="detail-grid">
+      <div><dt>Chama name</dt><dd>${esc(c.name)}</dd></div>
+      <div><dt>Members</dt><dd>${esc(c.active_members)} active${c.members > c.active_members ? ` <small class="muted">of ${esc(c.members)}</small>` : ''}</dd></div>
+      <div><dt>Contribution</dt><dd>${esc(money(c.contribution_amount))}</dd></div>
+      <div><dt>Loan interest</dt><dd>${esc(num(c.loan_interest_rate))}% flat</dd></div>
+    </dl>
+    ${c.code ? `<div class="setting"><div><b>Join code</b><small class="muted">New members choose "Join a chama" on the login screen and type this code</small></div>
+      <div class="join-code"><code id="joinCode">${esc(c.code)}</code><span class="code-acts"></span></div></div>` : ''}
+  </div>`);
+
+  if (c.code) {
+    const acts = $('.code-acts', body);
+    acts.append(button({
+      label: 'Copy', icon: 'clipboard', variant: 'btn-ghost', small: true,
+      onClick: async () => {
+        try { await navigator.clipboard.writeText(c.code); toast('Join code copied'); }
+        catch { toast(`The join code is ${c.code}`, 'info'); }
+      },
+    }));
+    if (chair) acts.append(button({
+      label: 'New code', icon: 'refresh', variant: 'btn-ghost', small: true,
+      onClick: () => confirmAction({
+        title: 'Issue a new join code?', ok: 'Issue new code', tone: 'info', iconName: 'refresh',
+        text: `The code ${c.code} will stop working for new sign-ups. Existing members are not affected.`,
+      }, () => api.post('/chama/code'), 'New join code issued'),
+    }));
+  }
+
+  return card({
+    title: 'My chama', subtitle: chair ? 'You are the chairperson' : `You are a ${cap(state.user.role).toLowerCase()} of this chama`, body,
+    actions: [chair && { label: 'Edit chama', icon: 'edit', onClick: () => editChama(c) }],
+  });
+}
+
+function editChama(c) {
+  return formAction({
+    title: 'Edit chama', subtitle: 'These apply to everyone in the chama', submitLabel: 'Save changes',
+    fields: [
+      { name: 'name', label: 'Chama name', required: true, value: c.name, maxlength: 120, validate: v => v.trim().length < 3 ? 'Use at least 3 characters' : '' },
+      { name: 'contribution_amount', label: 'Contribution amount', type: 'money', required: true, value: c.contribution_amount, half: true, hint: 'What each member pays per period' },
+      { name: 'loan_interest_rate', label: 'Loan interest rate (%)', type: 'number', positive: false, required: true, value: c.loan_interest_rate, half: true, hint: 'Flat rate for new loans',
+        validate: v => (Number(v) < 0 || Number(v) > 100 ? 'Enter a rate between 0 and 100' : '') },
+    ],
+  }, d => api.put('/chama', d), 'Chama details saved');
+}
+
 function editOwnProfile(me) {
   return formAction({
     title: 'Edit my details', submitLabel: 'Save changes',
@@ -65,7 +122,7 @@ function editOwnProfile(me) {
   }, async d => {
     const updated = await api.put(`/members/${me.id}`, { ...d, phone: d.phone.replace(/\s/g, '') });
     state.user = { ...state.user, ...updated };
-    $('#userName').textContent = updated.full_name;
+    showWhoIsLoggedIn();
   }, 'Your details were updated');
 }
 

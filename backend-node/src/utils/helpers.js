@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const db = require('../config/db');
 
 const ROLES = ['chairperson', 'treasurer', 'secretary', 'member'];
@@ -40,9 +41,50 @@ function where(filters) {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-async function getSetting(name, fallback) {
-  const [rows] = await db.query('SELECT value FROM settings WHERE name = ?', [name]);
-  return rows[0] ? rows[0].value : fallback;
+/* ---------- Chamas ---------- */
+
+// Every query is limited to the logged-in member's chama, taken from their login token.
+const chamaOf = req => req.user.chama_id;
+
+async function getChama(id) {
+  const [rows] = await db.query('SELECT * FROM chamas WHERE id = ?', [id]);
+  return rows[0];
 }
 
-module.exports = { ROLES, OFFICIALS, isOfficial, scopedMemberId, requireFields, pick, where, today, getSetting };
+// Short join code without look-alike characters (0/O, 1/I/L), e.g. "K7P3QX".
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function newChamaCode(length = 6) {
+  return Array.from(crypto.randomBytes(length), b => CODE_CHARS[b % CODE_CHARS.length]).join('');
+}
+
+// A join code no chama is using yet. `conn` may be the pool or a connection inside a transaction.
+async function unusedChamaCode(conn = db) {
+  for (;;) {
+    const code = newChamaCode();
+    const [rows] = await conn.query('SELECT 1 FROM chamas WHERE code = ?', [code]);
+    if (!rows.length) return code;
+  }
+}
+
+// Throws a 422 unless every id is a member of this chama. Guards member_id values sent in request bodies,
+// so nobody can record a contribution, fine, loan or attendance mark against another chama's member.
+async function assertMembersInChama(chamaId, ids) {
+  const unique = [...new Set(ids.map(Number))];
+  if (!unique.length) return;
+  const [rows] = await db.query('SELECT id FROM members WHERE chama_id = ? AND id IN (?)', [chamaId, unique]);
+  if (rows.length !== unique.length) {
+    throw Object.assign(new Error('The member you chose is not part of this chama'), { status: 422 });
+  }
+}
+
+// Member numbers count up within each chama: M001, M002, ...
+async function assignMemberNo(conn, chamaId, memberId) {
+  const [[{ next }]] = await conn.query(`SELECT COALESCE(MAX(CAST(SUBSTRING(member_no, 2) AS UNSIGNED)), 0) + 1 AS next
+    FROM members WHERE chama_id = ? AND member_no REGEXP '^M[0-9]+$'`, [chamaId]);
+  await conn.query('UPDATE members SET member_no = ? WHERE id = ?', [`M${String(next).padStart(3, '0')}`, memberId]);
+}
+
+module.exports = {
+  ROLES, OFFICIALS, isOfficial, scopedMemberId, requireFields, pick, where, today,
+  chamaOf, getChama, newChamaCode, unusedChamaCode, assertMembersInChama, assignMemberNo,
+};

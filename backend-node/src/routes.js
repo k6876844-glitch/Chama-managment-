@@ -10,6 +10,7 @@ const fines = require('./controllers/fines.controller');
 const expenses = require('./controllers/expenses.controller');
 const meetings = require('./controllers/meetings.controller');
 const reports = require('./controllers/reports.controller');
+const chama = require('./controllers/chama.controller');
 
 // All routes and the roles allowed on each are listed here, so the access
 // rules can be read in one place (see docs/api.md).
@@ -22,12 +23,18 @@ const secretary = authorize('secretary');
 const chairOrSecretary = authorize('chairperson', 'secretary');
 
 r.post('/auth/login', auth.login);
-r.post('/auth/register', auth.register); // self sign-up, always as an ordinary member
+r.post('/auth/register', auth.register);        // join an existing chama with its join code, as an ordinary member
+r.post('/auth/create-chama', auth.createChama); // start a new chama; the creator becomes its chairperson
 
 r.use(authenticate); // everything below needs a logged-in member
 
 r.get('/auth/me', auth.me);
 r.post('/auth/logout', auth.logout);
+
+// Everything below only ever touches the logged-in member's own chama.
+r.get('/chama', chama.show);
+r.put('/chama', chairperson, chama.update);
+r.post('/chama/code', chairperson, chama.newCode);
 
 r.get('/members', officials, members.list);
 r.get('/members/:id', members.show); // controller allows self
